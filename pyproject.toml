@@ -1,0 +1,14 @@
+[project]
+name = "reddit-rss"
+version = "0.1.0"
+description = "Generate RSS feeds for Reddit subreddits using PRAW API"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "feedgen>=1.0.0",
+    "dotenv>=0.9.9",
+    "praw>=8.0.3",
+]
+
+[project.scripts]
+rss-server = "server:run_server"
