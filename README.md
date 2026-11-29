@@ -83,15 +83,16 @@ Examples:
 For search results, use URLs with query parameters:
 
 ```
-http://localhost:8000/rss/<subreddit_name>?q=<query>&t=<time_filter>
+http://localhost:8000/rss/<subreddit_name>?q=<query>&sort=<sort>&t=<time_filter>
 ```
 
 Examples:
-- `http://localhost:8000/rss/FreeGameFindings?q=title%3Aepicgames%20OR%20title%3Aepic&t=all`
+- `http://localhost:8000/rss/FreeGameFindings?q=title%3Aepicgames%20OR%20title%3Aepic&sort=new&t=all`
 
 URL parameters:
 - `q` - Search query (required)
-- `t` - Time filter (all, hour, day, week, month, year, year:all)
+- `sort` - Sort order: hot, new, top (default: hot)
+- `t` - Time filter (all, hour, day, week, month, year, year:all, default: day)
 - `restrict_sr` - Restrict to subreddit (1 or on)
 
 ### Time Filters

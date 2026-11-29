@@ -3,7 +3,7 @@ RSS Feed Generator for Reddit using PRAW API
 Generates RSS 2.0 feeds for Reddit subreddits
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 import feedgen.feed
 import os
@@ -140,23 +140,28 @@ class RedditRSSGenerator:
         rss_bytes = fg.rss_str(pretty=True)
         return rss_bytes
     
-    def fetch_search_posts(self, query: str, time_filter: str = 'all', limit: int = 25) -> List[dict]:
+    def fetch_search_posts(self, query: str, sort: str = 'hot', time_filter: str = 'day', limit: int = 25) -> List[dict]:
         """
         Fetch posts from Reddit search results
         
         Args:
             query: Search query string (e.g., "flair_name:\"Denuvo release\"" or "title:epicgames OR title:epic")
+            sort: Sort order - 'hot', 'new', 'top'
             time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year', or 'year:all'
             limit: Number of posts to fetch (max 100 per request)
         
         Returns:
             List of post dictionaries with post data
         """
+        valid_sorts = ['hot', 'new', 'top']
+        if sort not in valid_sorts:
+            sort = 'hot'
+        
         valid_filters = ['all', 'hour', 'day', 'week', 'month', 'year', 'year:all']
         if time_filter not in valid_filters:
             time_filter = 'all'
         
-        params = {'t': time_filter}
+        params = {'t': time_filter, "sort": sort}
         posts = self.subreddit.search(query, params=params, limit=limit)
         post_data = []
         
@@ -176,6 +181,15 @@ class RedditRSSGenerator:
                 'is_self': getattr(post, 'is_self', False)
             }
             post_data.append(post_info)
+        
+        # Sort manually since Reddit search API sorting via PRAW can be unreliable
+        if sort == 'new':
+            post_data.sort(key=lambda x: x['created_utc'], reverse=True)
+        elif sort == 'top':
+            post_data.sort(key=lambda x: x['score'], reverse=True)
+        elif sort == 'hot':
+            # Hot sorting approximation (score and recency combination)
+            post_data.sort(key=lambda x: x['score'] + (x['created_utc'] / 100000), reverse=True)
         
         return post_data
     
@@ -200,12 +214,13 @@ class RedditRSSGenerator:
         
         return rss_content
     
-    def generate_rss_search(self, query: str, time_filter: str = 'all', limit: int = 25) -> bytes:
+    def generate_rss_search(self, query: str, sort: str = 'hot', time_filter: str = 'day', limit: int = 25) -> bytes:
         """
         Generate an RSS 2.0 feed from Reddit search results
         
         Args:
             query: Search query string
+            sort: Sort order - 'hot', 'new', 'top'
             time_filter: Time filter for posts
             limit: Number of posts to include
         
@@ -213,7 +228,7 @@ class RedditRSSGenerator:
             RSS feed as bytes
         """
         # Fetch search posts
-        posts = self.fetch_search_posts(query=query, time_filter=time_filter, limit=limit)
+        posts = self.fetch_search_posts(query=query, sort=sort, time_filter=time_filter, limit=limit)
         
         # Create RSS 2.0 feed
         fg = feedgen.feed.FeedGenerator()
@@ -226,7 +241,7 @@ class RedditRSSGenerator:
         # Add each post as an RSS item
         for post in posts:
             # Format creation date for RSS
-            created_date = datetime.utcfromtimestamp(post['created_utc'])
+            created_date = datetime.fromtimestamp(post['created_utc'], timezone.utc)
             pub_date = created_date.strftime('%a, %d %b %Y %H:%M:%S GMT')
             
             # Format author name (convert fullname like 't2_abc' to username)
@@ -263,20 +278,21 @@ class RedditRSSGenerator:
         rss_bytes = fg.rss_str(pretty=True)
         return rss_bytes
     
-    def generate_rss_search_file(self, query: str, filename: str, time_filter: str = 'all', limit: int = 25) -> bytes:
+    def generate_rss_search_file(self, query: str, filename: str, sort: str = 'hot', time_filter: str = 'day', limit: int = 25) -> bytes:
         """
         Generate RSS feed from search results and save to file
         
         Args:
             query: Search query string
             filename: Output filename
+            sort: Sort order - 'hot', 'new', 'top'
             time_filter: Time filter for posts
             limit: Number of posts to include
         
         Returns:
             RSS feed as bytes
         """
-        rss_content = self.generate_rss_search(query=query, time_filter=time_filter, limit=limit)
+        rss_content = self.generate_rss_search(query=query, sort=sort, time_filter=time_filter, limit=limit)
         
         # Add XML declaration
         with open(filename, 'wb') as f:

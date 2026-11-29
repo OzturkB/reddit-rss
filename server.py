@@ -96,8 +96,13 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     
                     # Extract search parameters
                     search_q = params.get('q', [''])[0]
-                    time_filter = params.get('t', ['all'])[0]
+                    sort = params.get('sort', ['hot'])[0]
+                    time_filter = params.get('t', ['day'])[0]
                     restrict_sr = params.get('restrict_sr', ['1'])[0] == '1'
+                    print("asd")
+                    print(search_q)
+                    print(sort)
+                    print(time_filter)
                     
                     if not search_q:
                         self.send_error(400, "Missing search query parameter (q)")
@@ -109,6 +114,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                         if time.time() < expiry:
                             rss_content = cached_gen.generate_rss_search(
                                 query=search_q, 
+                                sort=sort,
                                 time_filter=time_filter,
                                 limit=25
                             )
@@ -142,6 +148,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     # Generate RSS feed
                     rss_content = generator.generate_rss_search(
                         query=search_q,
+                        sort=sort,
                         time_filter=time_filter,
                         limit=25
                     )
