@@ -72,19 +72,100 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
             
             parsed_path = urlparse(self.path)
             path = parsed_path.path
+            query_params = parsed_path.query
             
             # Route for RSS feeds
             if path.startswith('/rss/'):
-                subreddit_name = path[5:]  # Remove '/rss/' prefix
-                
-                if not subreddit_name:
-                    self.send_error(400, "Missing subreddit name")
+                # Check if this is a search URL
+                if 'q=' in query_params:
+                    # Search feed URL
+                    subreddit_name = path[5:]  # Remove '/rss/' prefix
+                    
+                    if not subreddit_name:
+                        self.send_error(400, "Missing subreddit name")
+                        return
+                    
+                    # Validate subreddit name (alphanumeric and underscores only)
+                    if not subreddit_name.isalnum() and '_' not in subreddit_name:
+                        self.send_error(400, "Invalid subreddit name")
+                        return
+                    
+                    # Parse query parameters
+                    from urllib.parse import parse_qs
+                    params = parse_qs(query_params)
+                    
+                    # Extract search parameters
+                    search_q = params.get('q', [''])[0]
+                    time_filter = params.get('t', ['all'])[0]
+                    restrict_sr = params.get('restrict_sr', ['1'])[0] == '1'
+                    
+                    if not search_q:
+                        self.send_error(400, "Missing search query parameter (q)")
+                        return
+                    
+                    # Check cache first
+                    if subreddit_name in self.__class__.subreddit_cache:
+                        cached_gen, expiry = self.__class__.subreddit_cache[subreddit_name]
+                        if time.time() < expiry:
+                            rss_content = cached_gen.generate_rss_search(
+                                query=search_q, 
+                                time_filter=time_filter,
+                                limit=25
+                            )
+                            self.send_response(200)
+                            self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
+                            self.send_header('Cache-Control', 'max-age=300')
+                            self.send_header('Content-Length', len(rss_content))
+                            self.end_headers()
+                            self.wfile.write(rss_content)
+                            return
+                    
+                    # Create new generator if not cached
+                    client_id = os.getenv('CLIENT_ID')
+                    client_secret = os.getenv('CLIENT_SECRET')
+                    user_agent = os.getenv('API_USER_AGENT')
+                    
+                    if not all([client_id, client_secret, user_agent]):
+                        self.send_error(500, "API credentials not configured")
+                        return
+                    
+                    generator = RedditRSSGenerator(
+                        subreddit_name=subreddit_name,
+                        client_id=client_id,
+                        client_secret=client_secret,
+                        user_agent=user_agent
+                    )
+                    
+                    # Update cache
+                    self.__class__.subreddit_cache[subreddit_name] = (generator, time.time() + self.cache_duration)
+                    
+                    # Generate RSS feed
+                    rss_content = generator.generate_rss_search(
+                        query=search_q,
+                        time_filter=time_filter,
+                        limit=25
+                    )
+                    
+                    # Send response
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
+                    self.send_header('Cache-Control', 'max-age=300')
+                    self.send_header('Content-Length', len(rss_content))
+                    self.end_headers()
+                    self.wfile.write(rss_content)
                     return
-                
-                # Validate subreddit name (alphanumeric and underscores only)
-                if not subreddit_name.isalnum() and '_' not in subreddit_name:
-                    self.send_error(400, "Invalid subreddit name")
-                    return
+                else:
+                    # Regular subreddit feed
+                    subreddit_name = path[5:]  # Remove '/rss/' prefix
+                    
+                    if not subreddit_name:
+                        self.send_error(400, "Missing subreddit name")
+                        return
+                    
+                    # Validate subreddit name (alphanumeric and underscores only)
+                    if not subreddit_name.isalnum() and '_' not in subreddit_name:
+                        self.send_error(400, "Invalid subreddit name")
+                        return
                 
                 # Check cache first
                 if subreddit_name in self.__class__.subreddit_cache:

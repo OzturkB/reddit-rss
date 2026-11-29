@@ -23,20 +23,20 @@ def test_generator():
             user_agent=os.getenv('API_USER_AGENT')
         )
         
-        print("✓ Successfully connected to Reddit API")
-        print(f"✓ Subreddit: r/python")
+        print("Successfully connected to Reddit API")
+        print(f"Subreddit: r/python")
         print()
         
         # Test fetching posts
         print("Fetching recent posts...")
         posts = generator.fetch_posts(limit=5, time_filter='day')
-        print(f"✓ Fetched {len(posts)} posts")
+        print(f"Fetched {len(posts)} posts")
         print()
         
         # Display first post
         if posts:
             post = posts[0]
-            print(f"Latest post:")
+            print("Latest post:")
             print(f"  Title: {post['title'][:80]}...")
             print(f"  Author: @{post['author']}")
             print(f"  Score: {post['score']}")
@@ -46,12 +46,12 @@ def test_generator():
         # Generate RSS feed
         print("Generating RSS feed...")
         rss_content = generator.generate_rss(limit=5, time_filter='day')
-        print(f"✓ RSS feed generated ({len(rss_content)} bytes)")
+        print(f"RSS feed generated ({len(rss_content)} bytes)")
         
         # Save to file
         output_file = "test_rss.xml"
         generator.generate_rss_file(output_file, limit=5, time_filter='day')
-        print(f"✓ RSS feed saved to {output_file}")
+        print(f"RSS feed saved to {output_file}")
         print()
         
         # Display RSS preview
@@ -61,7 +61,7 @@ def test_generator():
         print("...")
         print()
         
-        print("All tests passed! ✓")
+        print("All tests passed!")
         return True
         
     except Exception as e:

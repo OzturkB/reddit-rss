@@ -7,6 +7,7 @@ A Python application that generates RSS 2.0 feeds for Reddit subreddits using th
 - ✅ **RSS 2.0 Compliant** - Generates valid RSS 2.0 feeds that work with all RSS readers
 - ✅ **Multiple Subreddits** - Support for any subreddit (r/python, r/news, etc.)
 - ✅ **Time Filters** - Filter posts by: hot, new, top (all, hour, day, week, month, year)
+- ✅ **Search Queries** - Support for Reddit search URLs with query parameters
 - ✅ **Rate Limiting** - Built-in rate limiting to respect Reddit's API limits (60 requests/minute)
 - ✅ **Caching** - RSS feeds are cached for 5 minutes to reduce API calls
 - ✅ **Threading** - Handles multiple concurrent requests efficiently
@@ -77,25 +78,21 @@ Examples:
 - `http://localhost:8000/rss/worldnews`
 - `http://localhost:8000/rss/learnpython`
 
-### Programmatic Usage
+### Accessing Search RSS Feeds
 
-```python
-from rss_generator import RedditRSSGenerator
+For search results, use URLs with query parameters:
 
-# Initialize generator
-generator = RedditRSSGenerator(
-    subreddit_name="python",
-    client_id="your_client_id",
-    client_secret="your_client_secret",
-    user_agent="your_user_agent"
-)
-
-# Generate RSS feed
-rss_content = generator.generate_rss(limit=25, time_filter='day')
-
-# Save to file
-generator.generate_rss_file("python_rss.xml", limit=25, time_filter='week')
 ```
+http://localhost:8000/rss/<subreddit_name>?q=<query>&t=<time_filter>
+```
+
+Examples:
+- `http://localhost:8000/rss/FreeGameFindings?q=title%3Aepicgames%20OR%20title%3Aepic&t=all`
+
+URL parameters:
+- `q` - Search query (required)
+- `t` - Time filter (all, hour, day, week, month, year, year:all)
+- `restrict_sr` - Restrict to subreddit (1 or on)
 
 ### Time Filters
 
