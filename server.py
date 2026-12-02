@@ -48,7 +48,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     return
                 
                 # Validate subreddit name (alphanumeric and underscores only)
-                if not subreddit_name.isalnum() and '_' not in subreddit_name: # TODO: what if it's not alpha-numeric but includes underscore
+                if not subreddit_name.replace('_', '').isalnum():
                     self.send_error(400, "Invalid subreddit name")
                     return
 
@@ -83,19 +83,11 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                         return
                 
                 # Create new generator if not cached
-                client_id = os.getenv('CLIENT_ID') # TODO: env var check should be at the start of the program
-                client_secret = os.getenv('CLIENT_SECRET')
-                user_agent = os.getenv('API_USER_AGENT')
-                
-                if not all([client_id, client_secret, user_agent]):
-                    self.send_error(500, "API credentials not configured")
-                    return
-                
                 generator = RedditRSSGenerator(
                     subreddit_name=subreddit_name,
-                    client_id=client_id,
-                    client_secret=client_secret,
-                    user_agent=user_agent
+                    client_id=os.getenv('CLIENT_ID'),
+                    client_secret=os.getenv('CLIENT_SECRET'),
+                    user_agent=os.getenv('API_USER_AGENT')
                 )
                 
                 # Update cache
@@ -131,15 +123,6 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
             print(f"Error handling request: {e}", file=sys.stderr)
             self.send_error(500, "Internal Server Error")
     
-    def do_HEAD(self): # TODO: are HEAD requests really necessary?
-        """Handle HEAD requests"""
-        try:
-            self.send_response(200)
-            self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
-            self.end_headers()
-        except Exception as e:
-            self.send_error(500, "Internal Server Error")
-
 
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     """
@@ -176,18 +159,14 @@ def run_server(host: str = '0.0.0.0', port: int = 8000):
 
 
 if __name__ == '__main__':
-    # Parse command line arguments
-    host = '0.0.0.0' # TODO: take host and port from .env file
-    port = 8000
-    
-    if len(sys.argv) > 1: # TODO: refactor this part
-        try:
-            port = int(sys.argv[1])
-        except ValueError:
-            print("Invalid port number", file=sys.stderr)
-            sys.exit(1)
-    
-    if len(sys.argv) > 2:
-        host = sys.argv[2]
-    
-    run_server(host=host, port=port) # TODO: implement logging into the program
+    client_id = os.getenv('CLIENT_ID')
+    client_secret = os.getenv('CLIENT_SECRET')
+    user_agent = os.getenv('API_USER_AGENT')
+    host = os.getenv("HOST", "0.0.0.0")
+    port = int(os.getenv("PORT", "8000"))
+
+    if not all([client_id, client_secret, user_agent]):
+        print("API credentials not configured")
+        sys.exit(1)
+
+    run_server(host=host, port=port)

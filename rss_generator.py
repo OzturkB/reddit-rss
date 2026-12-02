@@ -5,14 +5,9 @@ Generates RSS 2.0 feeds for Reddit subreddits
 
 from datetime import datetime, timezone
 from typing import List
-import time
 
-from dotenv import load_dotenv
 import feedgen.feed
 import praw
-
-# Load environment variables
-load_dotenv()
 
 REDDIT_HOSTNAME = "https://reddit.com"
 
