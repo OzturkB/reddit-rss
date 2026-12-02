@@ -8,7 +8,7 @@ import socketserver
 import os
 import sys
 import time
-from typing import Dict
+from typing import Dict, Tuple
 from urllib.parse import urlparse, parse_qs
 
 from dotenv import load_dotenv
@@ -24,8 +24,8 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
     HTTP Handler for serving Reddit RSS feeds
     """
     
-    # Subreddit cache to avoid duplicate API calls
-    subreddit_cache: Dict[str, RedditRSSGenerator] = {}
+    # Subreddit cache to store generated RSS XML
+    subreddit_cache: Dict[str, Tuple[bytes, float]] = {}
     cache_duration = 300  # Cache duration in seconds (300 is 5 minutes)
     
     def log_message(self, format, *args):
@@ -59,50 +59,39 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 search_q = params.get('q', [''])[0]
                 sort = params.get('sort', ['new'])[0]
                 time_filter = params.get('t', ['all'])[0]
+                
+                # Create cache key including query parameters
+                cache_key = f"{subreddit_name}:{search_q}:{sort}:{time_filter}"
+                rss_content = None
                     
                 # Check cache first
-                if subreddit_name in self.__class__.subreddit_cache: # TODO: store whole xml in the cache
-                    cached_gen, expiry = self.__class__.subreddit_cache[subreddit_name]
+                if cache_key in self.__class__.subreddit_cache:
+                    cached_rss, expiry = self.__class__.subreddit_cache[cache_key]
                     if time.time() < expiry:
-                        if search_q != "":
-                            rss_content = cached_gen.generate_rss_search(
-                                query=search_q, 
-                                sort=sort,
-                                time_filter=time_filter,
-                                limit=25
-                            )
-                        else:
-                            rss_content = cached_gen.generate_rss(sort=sort, time_filter=time_filter, limit=25)
-
-                        self.send_response(200)
-                        self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
-                        self.send_header('Cache-Control', f'max-age={self.cache_duration}')
-                        self.send_header('Content-Length', len(rss_content))
-                        self.end_headers()
-                        self.wfile.write(rss_content)
-                        return
+                        rss_content = cached_rss
                 
-                # Create new generator if not cached
-                generator = RedditRSSGenerator(
-                    subreddit_name=subreddit_name,
-                    client_id=os.getenv('CLIENT_ID'),
-                    client_secret=os.getenv('CLIENT_SECRET'),
-                    user_agent=os.getenv('API_USER_AGENT')
-                )
-                
-                # Update cache
-                self.__class__.subreddit_cache[subreddit_name] = (generator, time.time() + self.cache_duration)
-                
-                # Generate RSS feed
-                if search_q != "": # TODO: move duplicate code into a function
-                    rss_content = generator.generate_rss_search(
-                        query=search_q,
-                        sort=sort,
-                        time_filter=time_filter,
-                        limit=25
+                if not rss_content:
+                    # Create new generator if not cached
+                    generator = RedditRSSGenerator(
+                        subreddit_name=subreddit_name,
+                        client_id=os.getenv('CLIENT_ID'),
+                        client_secret=os.getenv('CLIENT_SECRET'),
+                        user_agent=os.getenv('API_USER_AGENT')
                     )
-                else:
-                    rss_content = generator.generate_rss(sort=sort, time_filter=time_filter, limit=25)
+                    
+                    # Generate RSS feed
+                    if search_q != "":
+                        rss_content = generator.generate_rss_search(
+                            query=search_q,
+                            sort=sort,
+                            time_filter=time_filter,
+                            limit=25
+                        )
+                    else:
+                        rss_content = generator.generate_rss(sort=sort, time_filter=time_filter, limit=25)
+                    
+                    # Update cache with the generated XML
+                    self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + self.cache_duration)
                 
                 # Send response
                 self.send_response(200)
@@ -146,7 +135,7 @@ def run_server(host: str = '0.0.0.0', port: int = 8000):
     
     server = None
     try:
-        server = ThreadedHTTPServer((host, port), RedditRSSHandler) # TODO: test threading
+        server = ThreadedHTTPServer((host, port), RedditRSSHandler)
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nShutting down server...")
