@@ -9,6 +9,3 @@ dependencies = [
     "dotenv>=0.9.9",
     "praw>=8.0.3",
 ]
-
-[project.scripts]
-rss-server = "server:run_server"
