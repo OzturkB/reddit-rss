@@ -5,6 +5,7 @@ Generates RSS 2.0 feeds for Reddit subreddits
 
 from datetime import datetime, timezone
 from typing import List
+from urllib.parse import quote_plus, urlencode
 
 import feedgen.feed
 import praw
@@ -94,10 +95,18 @@ class RedditRSSGenerator:
         fg = feedgen.feed.FeedGenerator()
         fg.title(f"Reddit RSS Feed - r/{self.subreddit_name}")
         if query != "":
-            fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/search?q={query.replace(' ', '+')}", rel="alternate") # TODO: fix this link
+            # Build query parameters safely with proper URL encoding
+            params = {
+                'q': quote_plus(query),
+                'sort': sort,
+                't': time_filter
+            }
+            encoded_params = urlencode(params)
+            link = f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}/search?{encoded_params}"
+            fg.link(href=link, rel="alternate")
             fg.description(f"Search results from Reddit for: {query}")
         else:
-            fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}", rel="alternate")
+            fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}/{sort}?t={time_filter}", rel="alternate")
             fg.description(f"Latest posts from r/{self.subreddit_name} on Reddit")
         
         # Add each post as an RSS item
