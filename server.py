@@ -25,8 +25,8 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
     """
     
     # Subreddit cache to store generated RSS XML
-    subreddit_cache: Dict[str, Tuple[bytes, float]] = {}
-    cache_duration = 300  # Cache duration in seconds (300 is 5 minutes)
+    subreddit_cache: Dict[str, Tuple[bytes, float]] = {} # TODO: cached items needs to be cleaned after a certain time and cache should have a fixed size
+    cache_duration = int(os.getenv("CACHE_DURATION", 300))  # Cache duration in seconds (300 is 5 minutes)
     
     def log_message(self, format, *args):
         """Override to customize logging"""
@@ -91,7 +91,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                         rss_content = generator.generate_rss(sort=sort, time_filter=time_filter, limit=25)
                     
                     # Update cache with the generated XML
-                    self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + self.cache_duration)
+                    self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + self.cache_duration) # TODO: what if more than one thread tries updating the same cached object
                 
                 # Send response
                 self.send_response(200)
@@ -100,11 +100,6 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Content-Length', len(rss_content))
                 self.end_headers()
                 self.wfile.write(rss_content)
-                return
-            elif path == '/' or path.endswith('.html'): # TODO: decide what to do with this route
-                # Serve static files
-                self.path = os.path.join('.', 'index.html')
-                super().do_GET()
             else:
                 # 404 for other paths
                 self.send_error(404, "Not Found")
@@ -151,11 +146,11 @@ if __name__ == '__main__':
     client_id = os.getenv('CLIENT_ID')
     client_secret = os.getenv('CLIENT_SECRET')
     user_agent = os.getenv('API_USER_AGENT')
-    host = os.getenv("HOST", "0.0.0.0")
-    port = int(os.getenv("PORT", "8000"))
 
     if not all([client_id, client_secret, user_agent]):
         print("API credentials not configured")
         sys.exit(1)
 
+    host = os.getenv("HOST", "0.0.0.0")
+    port = int(os.getenv("PORT", 8000))
     run_server(host=host, port=port)
