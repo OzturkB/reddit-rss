@@ -8,8 +8,9 @@ import socketserver
 import os
 import sys
 import time
-from typing import Dict, Tuple
+import threading
 from urllib.parse import urlparse, parse_qs
+from collections import OrderedDict
 
 from dotenv import load_dotenv
 
@@ -24,9 +25,11 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
     HTTP Handler for serving Reddit RSS feeds
     """
     
-    # Subreddit cache to store generated RSS XML
-    subreddit_cache: Dict[str, Tuple[bytes, float]] = {} # TODO: cached items needs to be cleaned after a certain time and cache should have a fixed size
-    cache_duration = int(os.getenv("CACHE_DURATION", 300))  # Cache duration in seconds (300 is 5 minutes)
+    # Subreddit cache to store generated RSS XML with LRU eviction and TTL
+    subreddit_cache: OrderedDict = OrderedDict()
+    cache_duration = int(os.getenv("CACHE_DURATION", 3600))  # Cache duration in seconds (3600 is 60 minutes)
+    max_cache_size = int(os.getenv("MAX_CACHE_SIZE", 512))  # Maximum number of items in cache
+    cache_lock = threading.Lock()  # Thread-safe lock for cache operations
     
     def log_message(self, format, *args):
         """Override to customize logging"""
@@ -64,11 +67,15 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 cache_key = f"{subreddit_name}:{search_q}:{sort}:{time_filter}"
                 rss_content = None
                     
-                # Check cache first
-                if cache_key in self.__class__.subreddit_cache:
-                    cached_rss, expiry = self.__class__.subreddit_cache[cache_key]
-                    if time.time() < expiry:
-                        rss_content = cached_rss
+                # Check cache first (thread-safe)
+                with self.__class__.cache_lock:
+                    if cache_key in self.__class__.subreddit_cache:
+                        cached_rss, expiry = self.__class__.subreddit_cache[cache_key]
+                        if time.time() < expiry:
+                            rss_content = cached_rss
+                        else:
+                            # Remove expired entry
+                            del self.__class__.subreddit_cache[cache_key]
                 
                 if not rss_content:
                     # Create new generator if not cached
@@ -90,9 +97,17 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     else:
                         rss_content = generator.generate_rss(sort=sort, time_filter=time_filter, limit=25)
                     
-                    # Update cache with the generated XML
-                    self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + self.cache_duration) # TODO: what if more than one thread tries updating the same cached object
-                
+                    # Update cache with the generated XML (thread-safe with LRU eviction)
+                    with self.__class__.cache_lock:
+                        self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + self.cache_duration)
+                        self.__class__.subreddit_cache.move_to_end(cache_key)
+                        
+                        # Evict oldest entries if cache exceeds max size
+                        while len(self.__class__.subreddit_cache) > self.__class__.max_cache_size:
+                            oldest_key = next(iter(self.__class__.subreddit_cache))
+                            del self.__class__.subreddit_cache[oldest_key]
+
+                self.print_cache_stats()
                 # Send response
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
