@@ -9,13 +9,11 @@ from typing import List
 import feedgen.feed
 import praw
 
-REDDIT_HOSTNAME = "https://reddit.com"
-
-
 class RedditRSSGenerator:
     """
     Generate RSS 2.0 feeds for Reddit subreddits using PRAW API
     """
+    REDDIT_HOSTNAME = "https://reddit.com"
     
     def __init__(self, subreddit_name: str, client_id: str, client_secret: str, user_agent: str) -> None:
         """
@@ -84,7 +82,7 @@ class RedditRSSGenerator:
         # Create RSS 2.0 feed using new feedgen API
         fg = feedgen.feed.FeedGenerator() # TODO: replicate generate_rss_search
         fg.title(f"r/{self.subreddit_name} - RSS Feed")
-        fg.link(href=f"{REDDIT_HOSTNAME}/r/{self.subreddit_name}", rel="alternate")
+        fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}", rel="alternate")
         fg.description(f"Latest posts from r/{self.subreddit_name} on Reddit")
         fg.author(name="Reddit RSS Feed Generator")
         fg.language('en')
@@ -140,7 +138,7 @@ class RedditRSSGenerator:
             'id': post.id,
             'title': post.title,
             'url': post.url or post.permalink,
-            'permalink': f"{REDDIT_HOSTNAME}{post.permalink}",
+            'permalink': f"{self.__class__.REDDIT_HOSTNAME}{post.permalink}",
             'author': author_name,
             'created_utc': post.created_utc,
             'selftext': post.selftext,
@@ -212,7 +210,7 @@ class RedditRSSGenerator:
         # Create RSS 2.0 feed
         fg = feedgen.feed.FeedGenerator()
         fg.title(f"Reddit RSS Feed - r/{self.subreddit_name}")
-        fg.link(href=f"{REDDIT_HOSTNAME}/search?q={query.replace(' ', '+')}", rel="alternate")
+        fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/search?q={query.replace(' ', '+')}", rel="alternate")
         fg.description(f"Search results from Reddit for: {query}")
         
         # Add each post as an RSS item
