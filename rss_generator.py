@@ -33,14 +33,15 @@ class RedditRSSGenerator:
         )
         self.subreddit = self.reddit.subreddit(subreddit_name)
     
-    def fetch_posts(self, sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> List[dict]:
+    def fetch_posts(self, query: str = '', sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> List[dict]:
         """
         Fetch posts from subreddit with optional time filter
         
         Args:
+            query: Search query string (e.g., "flair_name" or "title")
             sort: Sort order - 'hot', 'new', 'top'
             time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
-            limit: Number of posts to include (max 100)
+            limit: Number of posts to fetch (max 100 per request)
         
         Returns:
             List of post dictionaries with post data
@@ -52,40 +53,52 @@ class RedditRSSGenerator:
         valid_filters = ['all', 'hour', 'day', 'week', 'month', 'year']
         if time_filter not in valid_filters:
             time_filter = 'all'
-        
+
+        # Clamp limit variable
+        if limit > 100:
+            limit = 100
+        elif limit < 1:
+            limit = 1
+
         # Get posts with specified limit and time filter
-        match sort:
-            case 'hot':
-                posts = self.subreddit.hot(limit=limit)
-            case 'new':
-                posts = self.subreddit.new(limit=limit)
-            case 'top':
-                posts = self.subreddit.top(limit=limit, time_filter=time_filter)
+        if query != '':
+            posts = self.subreddit.search(query, sort=sort, time_filter=time_filter, limit=limit)
+        else:
+            match sort:
+                case 'hot':
+                    posts = self.subreddit.hot(limit=limit)
+                case 'new':
+                    posts = self.subreddit.new(limit=limit)
+                case 'top':
+                    posts = self.subreddit.top(limit=limit, time_filter=time_filter)
         
         return [self._get_post_data(post) for post in posts] # TODO: reverse the order
     
-    def generate_rss(self, sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> bytes:
+    def generate_rss(self, query: str = '', sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> bytes:
         """
         Generate an RSS 2.0 feed from subreddit posts
         
         Args:
+            query: Search query string (e.g., "flair_name" or "title")
             sort: Sort order - 'hot', 'new', 'top'
             time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
-            limit: Number of posts to include (max 100)
+            limit: Number of posts to fetch (max 100 per request)
         
         Returns:
             RSS feed as bytes
         """
         # Fetch posts
-        posts = self.fetch_posts(sort=sort, time_filter=time_filter, limit=limit)
+        posts = self.fetch_posts(query=query, sort=sort, time_filter=time_filter, limit=limit)
         
-        # Create RSS 2.0 feed using new feedgen API
-        fg = feedgen.feed.FeedGenerator() # TODO: replicate generate_rss_search
-        fg.title(f"r/{self.subreddit_name} - RSS Feed")
-        fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}", rel="alternate")
-        fg.description(f"Latest posts from r/{self.subreddit_name} on Reddit")
-        fg.author(name="Reddit RSS Feed Generator")
-        fg.language('en')
+        # Create RSS 2.0 feed
+        fg = feedgen.feed.FeedGenerator()
+        fg.title(f"Reddit RSS Feed - r/{self.subreddit_name}")
+        if query != "":
+            fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/search?q={query.replace(' ', '+')}", rel="alternate") # TODO: fix this link
+            fg.description(f"Search results from Reddit for: {query}")
+        else:
+            fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}", rel="alternate")
+            fg.description(f"Latest posts from r/{self.subreddit_name} on Reddit")
         
         # Add each post as an RSS item
         for post in posts:
@@ -96,18 +109,13 @@ class RedditRSSGenerator:
             author_name = post['author']
             
             # Create feed entry
-            entry = fg.add_entry()
-            entry.id(post['permalink'])
+            entry = fg.add_entry() # TODO: check https://www.rssboard.org/rss-specification to see if there is another field that needs to be added
+            entry.id(post['id']) # TODO: permalink attribute
             entry.title(post['title'])
             entry.link(href=post['permalink'])
             entry.author({'name': author_name})
             entry.pubDate(pub_date)
             
-            # Add description/summary # TODO: description gets cut
-            # if post['selftext'] and post['selftext'].strip():
-            #     entry.description(post['selftext'][:500])
-            # else:
-            #     entry.description(f"Posted by @{author_name} on r/{self.subreddit_name}")
             if not post['selftext']:
                 entry.description(f"Posted by @{author_name} on r/{self.subreddit_name}")
             else:
@@ -137,133 +145,10 @@ class RedditRSSGenerator:
         return {
             'id': post.id,
             'title': post.title,
-            'url': post.url or post.permalink,
+            'url': post.url,
             'permalink': f"{self.__class__.REDDIT_HOSTNAME}{post.permalink}",
             'author': author_name,
             'created_utc': post.created_utc,
             'selftext': post.selftext,
             'is_self': post.is_self
         }
-    
-    def fetch_search_posts(self, query: str, sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> List[dict]:
-        """
-        Fetch posts from Reddit search results
-        
-        Args:
-            query: Search query string (e.g., "flair_name" or "title")
-            sort: Sort order - 'hot', 'new', 'top'
-            time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
-            limit: Number of posts to fetch (max 100 per request)
-        
-        Returns:
-            List of post dictionaries with post data
-        """
-        valid_sorts = ['hot', 'new', 'top']
-        if sort not in valid_sorts:
-            sort = 'new'
-        
-        valid_filters = ['all', 'hour', 'day', 'week', 'month', 'year']
-        if time_filter not in valid_filters:
-            time_filter = 'all'
-        
-        posts = self.subreddit.search(query, sort=sort, time_filter=time_filter, limit=limit)
-        
-        return [self._get_post_data(post) for post in posts] # TODO reverse the order
-    
-    def generate_rss_file(self, filename: str, limit: int = 25, time_filter: str = 'all') -> bytes:
-        """
-        Generate RSS feed and save to file
-        
-        Args:
-            filename: Output filename
-            limit: Number of posts to fetch (max 100 per request)
-            time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
-        
-        Returns:
-            RSS feed as bytes
-        """
-        rss_content = self.generate_rss(limit=limit, time_filter=time_filter)
-        
-        # Add XML declaration
-        with open(filename, 'wb') as f:
-            f.write(b'<?xml version="1.0" encoding="UTF-8"?>\n') # TODO: check if this line is necessary
-            f.write(rss_content)
-        
-        return rss_content
-    
-    def generate_rss_search(self, query: str, sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> bytes: # TODO: remove duplicate code
-        """
-        Generate an RSS 2.0 feed from Reddit search results
-        
-        Args:
-            query: Search query string
-            sort: Sort order - 'hot', 'new', 'top'
-            time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
-            limit: Number of posts to fetch (max 100 per request)
-        
-        Returns:
-            RSS feed as bytes
-        """
-        # Fetch search posts
-        posts = self.fetch_search_posts(query=query, sort=sort, time_filter=time_filter, limit=limit)
-        
-        # Create RSS 2.0 feed
-        fg = feedgen.feed.FeedGenerator()
-        fg.title(f"Reddit RSS Feed - r/{self.subreddit_name}")
-        fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/search?q={query.replace(' ', '+')}", rel="alternate")
-        fg.description(f"Search results from Reddit for: {query}")
-        
-        # Add each post as an RSS item
-        for post in posts:
-            # Format creation date for RSS
-            created_date = datetime.fromtimestamp(post['created_utc'], timezone.utc)
-            pub_date = created_date.strftime('%a, %d %b %Y %H:%M:%S GMT')
-            
-            author_name = post['author']
-            
-            # Create feed entry
-            entry = fg.add_entry()
-            entry.id(post['permalink'])
-            entry.title(post['title'])
-            entry.link(href=post['permalink'])
-            entry.author({'name': author_name})
-            entry.pubDate(pub_date)
-            
-            if not post['selftext']:
-                entry.description(f"Posted by @{author_name} on r/{self.subreddit_name}")
-            else:
-                entry.description(post['selftext'])
-            
-            # Add link if it's not a self-post (external link)
-            if not post['is_self'] and post['url']:
-                try:
-                    entry.link(href=post['url'])
-                except:
-                    pass
-        
-        # Serialize to bytes
-        rss_bytes = fg.rss_str(pretty=True)
-        return rss_bytes
-    
-    def generate_rss_search_file(self, query: str, filename: str, sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> bytes:
-        """
-        Generate RSS feed from search results and save to file
-        
-        Args:
-            query: Search query string
-            filename: Output filename
-            sort: Sort order - 'hot', 'new', 'top'
-            limit: Number of posts to fetch (max 100 per request)
-            time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
-        
-        Returns:
-            RSS feed as bytes
-        """
-        rss_content = self.generate_rss_search(query=query, sort=sort, time_filter=time_filter, limit=limit)
-        
-        # Add XML declaration
-        with open(filename, 'wb') as f:
-            f.write(b'<?xml version="1.0" encoding="UTF-8"?>\n') # TODO: check if this line is necessary
-            f.write(rss_content)
-        
-        return rss_content

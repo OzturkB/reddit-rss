@@ -87,15 +87,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     )
                     
                     # Generate RSS feed
-                    if search_q != "":
-                        rss_content = generator.generate_rss_search(
-                            query=search_q,
-                            sort=sort,
-                            time_filter=time_filter,
-                            limit=25
-                        )
-                    else:
-                        rss_content = generator.generate_rss(sort=sort, time_filter=time_filter, limit=25)
+                    rss_content = generator.generate_rss(query=search_q, sort=sort, time_filter=time_filter, limit=25)
                     
                     # Update cache with the generated XML (thread-safe with LRU eviction)
                     with self.__class__.cache_lock:
@@ -107,7 +99,6 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                             oldest_key = next(iter(self.__class__.subreddit_cache))
                             del self.__class__.subreddit_cache[oldest_key]
 
-                self.print_cache_stats()
                 # Send response
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
