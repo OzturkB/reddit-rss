@@ -44,6 +44,7 @@ API_USER_AGENT='your_user_agent'
 HOST='0.0.0.0'
 PORT='8000'
 CACHE_DURATION='60'
+MAX_CACHE_SIZE='512'
 LOG_LEVEL='INFO'
 ```
 
@@ -63,6 +64,7 @@ To obtain your API credentials:
 | `HOST` | Server host address | `0.0.0.0` |
 | `PORT` | Server port number | `8000` |
 | `CACHE_DURATION` | Cache duration in minutes | `60` |
+| `MAX_CACHE_SIZE` | Maximum number of items in cache | `512` |
 | `LOG_LEVEL` | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
 
 ## Usage
@@ -87,12 +89,14 @@ Once the server is running, RSS feeds are available at:
 
 ```
 http://localhost:8000/rss/<subreddit_name>
+http://localhost:8000/rss/<subreddit_name>/<sort>
 ```
 
 Examples:
 - `http://localhost:8000/rss/python`
 - `http://localhost:8000/rss/worldnews`
-- `http://localhost:8000/rss/learnpython`
+- `http://localhost:8000/rss/python/top`
+- `http://localhost:8000/rss/worldnews/new`
 
 ### Accessing Search RSS Feeds
 
