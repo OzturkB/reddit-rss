@@ -54,7 +54,14 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
             
             # Route for RSS feeds
             if path.startswith('/rss/'):
-                subreddit_name = path[5:]  # Remove '/rss/' prefix
+                remaining = path[5:]  # Remove '/rss/' prefix
+                
+                # Split on first slash to handle /subreddit/action format
+                if '/' in remaining:
+                    subreddit_name, action = remaining.split('/', 1)
+                else:
+                    subreddit_name = remaining
+                    action = ''
                 
                 if not subreddit_name:
                     self.send_error(400, "Missing subreddit name")
@@ -66,14 +73,23 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     self.send_error(400, "Invalid subreddit name")
                     logger.warning(f"Client {self.client_address[0]} requested invalid subreddit name: {subreddit_name}")
                     return
-
+                
+                # Validate action (sort type)
+                valid_sorts = ['hot', 'new', 'top']
+                if action and action not in valid_sorts:
+                    self.send_error(400, f"Invalid sort: {action}, accepted values: hot, new, top")
+                    logger.warning(f"Client {self.client_address[0]} requested invalid sort: {action}")
+                    return
+                
                 # Parse query parameters
                 params = parse_qs(query_params)
 
                 # Extract search parameters
                 search_q = params.get('q', [''])[0]
-                sort = params.get('sort', ['new'])[0]
                 time_filter = params.get('t', ['all'])[0]
+                
+                # Use action from path if provided, otherwise use query param
+                sort = action if action else params.get('sort', ['new'])[0]
                 
                 # Create cache key including query parameters
                 cache_key = f"{subreddit_name}:{search_q}:{sort}:{time_filter}"
