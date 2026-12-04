@@ -9,16 +9,24 @@ import os
 import sys
 import time
 import threading
+import logging
 from urllib.parse import urlparse, parse_qs
 from collections import OrderedDict
 
 from dotenv import load_dotenv
-
 from rss_generator import RedditRSSGenerator
 
 # Load environment variables
 load_dotenv()
 
+# Configure logging
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+logging.basicConfig(
+    level=getattr(logging, LOG_LEVEL, logging.INFO),
+    format='[%(asctime)s] %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
+logger = logging.getLogger(__name__)
 
 class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
     """
@@ -33,7 +41,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
     
     def log_message(self, format, *args):
         """Override to customize logging"""
-        print(f"[{self.log_date_time_string()}] {args[0]}")
+        pass
     
     def do_GET(self):
         """Handle GET requests"""
@@ -41,6 +49,8 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
             parsed_path = urlparse(self.path)
             path = parsed_path.path
             query_params = parsed_path.query
+            logger.info(f"New connection from {self.client_address[0]} on port {self.client_address[1]} for path {path}")
+            logger.debug(f"Request path: {path}, query params: {query_params}")
             
             # Route for RSS feeds
             if path.startswith('/rss/'):
@@ -48,11 +58,13 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 
                 if not subreddit_name:
                     self.send_error(400, "Missing subreddit name")
+                    logger.warning(f"Client {self.client_address[0]} requested RSS without subreddit name")
                     return
                 
                 # Validate subreddit name (alphanumeric and underscores only)
                 if not subreddit_name.replace('_', '').isalnum():
                     self.send_error(400, "Invalid subreddit name")
+                    logger.warning(f"Client {self.client_address[0]} requested invalid subreddit name: {subreddit_name}")
                     return
 
                 # Parse query parameters
@@ -73,6 +85,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                         cached_rss, expiry = self.__class__.subreddit_cache[cache_key]
                         if time.time() < expiry:
                             rss_content = cached_rss
+                            logger.debug(f"Cache hit for key: {cache_key}")
                         else:
                             # Remove expired entry
                             del self.__class__.subreddit_cache[cache_key]
@@ -106,11 +119,13 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Content-Length', len(rss_content))
                 self.end_headers()
                 self.wfile.write(rss_content)
+                logger.info(f"Response sent to {self.client_address[0]}: 200 OK, content length: {len(rss_content)}")
             else:
                 # 404 for other paths
                 self.send_error(404, "Not Found")
+                logger.warning(f"Client {self.client_address[0]} requested non-RSS path: {path}")
         except Exception as e:
-            print(f"Error handling request: {e}", file=sys.stderr)
+            logger.error(f"Error handling request for {path}: {e}")
             self.send_error(500, "Internal Server Error")
     
 
@@ -129,21 +144,20 @@ def run_server(host: str = '0.0.0.0', port: int = 8000):
         host: Host to bind to
         port: Port to listen on
     """
-    print(f"Starting Reddit RSS Server on {host}:{port}")
-    print(f"RSS Feed URL: http://{host}:{port}/rss/<subreddit_name>")
-    print("Press Ctrl+C to stop the server")
-    print()
+    logger.info(f"Starting Reddit RSS Server on {host}:{port}")
+    logger.info(f"RSS Feed URL: http://{host}:{port}/rss/<subreddit_name>")
+    logger.info("")
     
     server = None
     try:
         server = ThreadedHTTPServer((host, port), RedditRSSHandler)
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nShutting down server...")
+        logger.info("Shutting down server...")
         if server:
             server.shutdown()
     except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
+        logger.error(f"Server error: {e}")
         if server:
             server.shutdown()
 
@@ -154,7 +168,7 @@ if __name__ == '__main__':
     user_agent = os.getenv('API_USER_AGENT')
 
     if not all([client_id, client_secret, user_agent]):
-        print("API credentials not configured")
+        logger.error("API credentials not configured")
         sys.exit(1)
 
     host = os.getenv("HOST", "0.0.0.0")
