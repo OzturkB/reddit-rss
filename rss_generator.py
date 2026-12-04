@@ -32,6 +32,7 @@ class RedditRSSGenerator:
             client_secret=client_secret,
             user_agent=user_agent
         )
+        self.reddit.read_only = True
         self.subreddit = self.reddit.subreddit(subreddit_name)
     
     def fetch_posts(self, query: str = '', sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> List[dict]:
@@ -72,10 +73,10 @@ class RedditRSSGenerator:
                     posts = self.subreddit.new(limit=limit)
                 case 'top':
                     posts = self.subreddit.top(limit=limit, time_filter=time_filter)
-        
-        return [self._get_post_data(post) for post in posts] # TODO: reverse the order
+
+        return [self._get_post_data(post) for post in posts][::-1]
     
-    def generate_rss(self, query: str = '', sort: str = 'new', time_filter: str = 'all', limit: int = 25) -> bytes:
+    def generate_rss(self, query: str = '', sort: str = 'new', time_filter: str = 'all', limit: int = 25, cache_duration: int = 60) -> bytes:
         """
         Generate an RSS 2.0 feed from subreddit posts
         
@@ -84,6 +85,7 @@ class RedditRSSGenerator:
             sort: Sort order - 'hot', 'new', 'top'
             time_filter: One of 'all', 'hour', 'day', 'week', 'month', 'year'
             limit: Number of posts to fetch (max 100 per request)
+            cache_duration: Cache Duration (ttl) in minutes
         
         Returns:
             RSS feed as bytes
@@ -94,6 +96,7 @@ class RedditRSSGenerator:
         # Create RSS 2.0 feed
         fg = feedgen.feed.FeedGenerator()
         fg.title(f"Reddit RSS Feed - r/{self.subreddit_name}")
+        fg.ttl(cache_duration)
         if query != "":
             # Build query parameters safely with proper URL encoding
             params = {
@@ -104,10 +107,10 @@ class RedditRSSGenerator:
             encoded_params = urlencode(params)
             link = f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}/search?{encoded_params}"
             fg.link(href=link, rel="alternate")
-            fg.description(f"Search results from Reddit for: {query}")
+            fg.description(f"Search results from Reddit for: {query} - sort:{sort}")
         else:
             fg.link(href=f"{self.__class__.REDDIT_HOSTNAME}/r/{self.subreddit_name}/{sort}?t={time_filter}", rel="alternate")
-            fg.description(f"Latest posts from r/{self.subreddit_name} on Reddit")
+            fg.description(f"Posts from r/{self.subreddit_name}/{sort} on Reddit")
         
         # Add each post as an RSS item
         for post in posts:
@@ -118,10 +121,9 @@ class RedditRSSGenerator:
             author_name = post['author']
             
             # Create feed entry
-            entry = fg.add_entry() # TODO: check https://www.rssboard.org/rss-specification to see if there is another field that needs to be added
-            entry.id(post['id']) # TODO: permalink attribute
+            entry = fg.add_entry()
+            entry.id(post['id'])
             entry.title(post['title'])
-            entry.link(href=post['permalink'])
             entry.author({'name': author_name})
             entry.pubDate(pub_date)
             
@@ -132,10 +134,9 @@ class RedditRSSGenerator:
             
             # Add link if it's not a self-post (external link)
             if not post['is_self'] and post['url']:
-                try:
-                    entry.link(href=post['url'])
-                except:
-                    pass
+                entry.link(href=post['url'], rel="alternate")
+            else:
+                entry.link(href=post['permalink'], rel="alternate")
         
         # Serialize to bytes
         rss_bytes = fg.rss_str(pretty=True)

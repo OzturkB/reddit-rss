@@ -27,7 +27,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
     
     # Subreddit cache to store generated RSS XML with LRU eviction and TTL
     subreddit_cache: OrderedDict = OrderedDict()
-    cache_duration = int(os.getenv("CACHE_DURATION", 3600))  # Cache duration in seconds (3600 is 60 minutes)
+    cache_duration = int(os.getenv("CACHE_DURATION", 60))  # Cache duration in minutes
     max_cache_size = int(os.getenv("MAX_CACHE_SIZE", 512))  # Maximum number of items in cache
     cache_lock = threading.Lock()  # Thread-safe lock for cache operations
     
@@ -87,11 +87,11 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                     )
                     
                     # Generate RSS feed
-                    rss_content = generator.generate_rss(query=search_q, sort=sort, time_filter=time_filter, limit=25)
+                    rss_content = generator.generate_rss(query=search_q, sort=sort, time_filter=time_filter, limit=25, cache_duration=self.cache_duration)
                     
                     # Update cache with the generated XML (thread-safe with LRU eviction)
                     with self.__class__.cache_lock:
-                        self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + self.cache_duration)
+                        self.__class__.subreddit_cache[cache_key] = (rss_content, time.time() + (self.cache_duration * 60))
                         self.__class__.subreddit_cache.move_to_end(cache_key)
                         
                         # Evict oldest entries if cache exceeds max size
@@ -102,7 +102,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 # Send response
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/rss+xml; charset=utf-8')
-                self.send_header('Cache-Control', f'max-age={self.cache_duration}')
+                self.send_header('Cache-Control', f'max-age={self.cache_duration * 60}')
                 self.send_header('Content-Length', len(rss_content))
                 self.end_headers()
                 self.wfile.write(rss_content)
