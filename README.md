@@ -1,15 +1,15 @@
 # Reddit RSS Feed Generator
 
-A Python application that generates RSS 2.0 feeds for Reddit subreddits using the [PRAW](https://github.com/prawlib/praw) (Python Reddit API Wrapper) library.
+A Python application that generates RSS 2.0 feeds for Reddit subreddits using the [PRAW](https://github.com/praw-dev/praw) (Python Reddit API Wrapper) library.
 
 ## Features
 
 - ✅ **RSS 2.0 Compliant** - Generates valid RSS 2.0 feeds that work with all RSS readers
 - ✅ **Multiple Subreddits** - Support for any subreddit (r/python, r/news, etc.)
-- ✅ **Time Filters** - Filter posts by: hot, new, top (all, hour, day, week, month, year)
+- ✅ **Time Filters** - Filter posts by: all, hour, day, week, month, year
+- ✅ **Sort Posts** - Sort posts by: hot, new, top
 - ✅ **Search Queries** - Support for Reddit search URLs with query parameters
-- ✅ **Rate Limiting** - Built-in rate limiting to respect Reddit's API limits (60 requests/minute)
-- ✅ **Caching** - RSS feeds are cached for 5 minutes to reduce API calls
+- ✅ **Caching** - RSS feeds are cached for specified to reduce API calls
 - ✅ **Threading** - Handles multiple concurrent requests efficiently
 
 ## Installation
@@ -27,21 +27,43 @@ A Python application that generates RSS 2.0 feeds for Reddit subreddits using th
 pip install feedgen dotenv praw
 ```
 
-Or using uv (recommended):
+Or using `uv` (recommended):
 
 ```bash
 uv sync
 ```
 
-2. **Configure API credentials:**
+2. **Configure Environment Variables:**
 
-The `.env` file is already configured. Make sure your Reddit app has:
-- **Client ID**
-- **Client Secret**
-- **Refresh Token**
-- **User Agent**
+Create a `.env` file in the project root with your Reddit API credentials:
 
-You can find these in your [Reddit App](https://www.reddit.com/prefs/apps).
+```env
+CLIENT_ID='your_client_id'
+CLIENT_SECRET='your_client_secret'
+API_USER_AGENT='your_user_agent'
+HOST='0.0.0.0'
+PORT='8000'
+CACHE_DURATION='60'
+LOG_LEVEL='INFO'
+```
+
+To obtain your API credentials:
+1. Visit [Reddit App Preferences](https://www.reddit.com/prefs/apps)
+2. Create a new app or use an existing one
+3. Copy the Client ID, Client Secret, and generate a refresh token
+4. Set the `API_USER_AGENT` to a descriptive string (e.g., `RSS-Feed-Generator/1.0`)
+
+### Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `CLIENT_ID` | Reddit API Client ID | Required |
+| `CLIENT_SECRET` | Reddit API Client Secret | Required |
+| `API_USER_AGENT` | User agent string for API requests | Required |
+| `HOST` | Server host address | `0.0.0.0` |
+| `PORT` | Server port number | `8000` |
+| `CACHE_DURATION` | Cache duration in minutes | `60` |
+| `LOG_LEVEL` | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
 
 ## Usage
 
@@ -49,12 +71,6 @@ You can find these in your [Reddit App](https://www.reddit.com/prefs/apps).
 
 ```bash
 python server.py
-```
-
-Or with a custom port:
-
-```bash
-python server.py 8080
 ```
 
 Or with uv:
@@ -91,49 +107,25 @@ Examples:
 
 URL parameters:
 - `q` - Search query (required)
-- `sort` - Sort order: hot, new, top (default: hot)
-- `t` - Time filter (all, hour, day, week, month, year, year:all, default: day)
-- `restrict_sr` - Restrict to subreddit (1 or on)
+- `sort` - Sort order: hot, new, top (default: new)
+- `t` - Time filter (all, hour, day, week, month, year, year:all, default: all)
 
 ### Time Filters
 
 | Filter | Description |
 |--------|-------------|
-| `all` | All time |
+| `all` | All time (default) |
 | `hour` | Past hour |
-| `day` | Past 24 hours (default) |
+| `day` | Past 24 hours |
 | `week` | Past week |
 | `month` | Past month |
 | `year` | Past year |
 
-## Environment Variables
-
-Edit the `.env` file (already configured):
-
-```env
-CLIENT_ID='your_client_id'
-CLIENT_SECRET='your_client_secret'
-REFRESH_TOKEN='your_refresh_token'
-API_USER_AGENT='your_user_agent'
-```
-
-## Rate Limiting
-
-Reddit's API has strict rate limits:
-- **60 requests per minute**
-- **300 requests per hour**
-
-The server includes built-in rate limiting to avoid hitting these limits. If you exceed the limit, requests will be delayed automatically.
-
 ## Caching
 
-RSS feeds are cached for **5 minutes (300 seconds)** to reduce API calls. This means:
+RSS feeds are cached for **60 minutes (default)** to reduce API calls. This means:
 - First request: API is called
-- Subsequent requests (within 5 min): Cache is used
-- After 5 min: Fresh feed is generated
+- Subsequent requests (within 60 min): Cache is used
+- After 60 min: Fresh feed is generated
 
-You can adjust the cache duration in `server.py`:
-
-```python
-cache_duration = 600  # 10 minutes
-```
+You can adjust the cache duration `CACHE_DURATION` environment variable.
