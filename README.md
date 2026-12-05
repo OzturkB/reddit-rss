@@ -67,6 +67,22 @@ To obtain your API credentials:
 | `MAX_CACHE_SIZE` | Maximum number of items in cache | `512` |
 | `LOG_LEVEL` | Logging level (DEBUG, INFO, WARNING, ERROR) | `INFO` |
 
+## Docker
+
+### Prerequisites
+
+[Set environment variables before running docker compose.](#environment-variables)
+
+### Build and Run
+
+```bash
+# Run in detached mode (background)
+docker compose up -d
+
+# Stop the container
+docker-compose down
+```
+
 ## Usage
 
 ### Starting the Server
