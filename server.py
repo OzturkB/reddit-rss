@@ -136,6 +136,13 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(rss_content)
                 logger.info(f"Response sent to {self.client_address[0]}: 200 OK, content length: {len(rss_content)}")
+            elif path == "/healthcheck":
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Cache-Control', 'no-cache')
+                self.end_headers()
+                self.wfile.write(b'{"status": "healthy"}')
+                logger.info("Health check: OK")
             else:
                 # 404 for other paths
                 self.send_error(404, "Not Found")
@@ -161,8 +168,7 @@ def run_server(host: str = '0.0.0.0', port: int = 8000):
         port: Port to listen on
     """
     logger.info(f"Starting Reddit RSS Server on {host}:{port}")
-    logger.info(f"RSS Feed URL: http://{host}:{port}/rss/<subreddit_name>")
-    logger.info("")
+    logger.info(f"RSS Feed URL: http://{host}:{port}/rss/<subreddit_name>\n")
     
     server = None
     try:
