@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+
+# Virtual environments
+.venv/
+
+# Environment
+.env
+
+# Docker
+Dockerfile
+docker-compose.yaml
+.dockerignore
+
+# Custom ignores
+.python-version
+.gitignore
+.git/

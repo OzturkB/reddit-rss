@@ -1,0 +1,23 @@
+services:
+  reddit-rss:
+    build:
+      context: .
+      image: reddit-rss:latest
+    ports:
+      - "8000:8000"
+    environment:
+      - CLIENT_ID=${CLIENT_ID:-}
+      - CLIENT_SECRET=${CLIENT_SECRET:-}
+      - API_USER_AGENT=${API_USER_AGENT:-}
+      - HOST=${HOST:-0.0.0.0}
+      - PORT=${PORT:-8000}
+      - CACHE_DURATION=${CACHE_DURATION:-60}
+      - MAX_CACHE_SIZE=${MAX_CACHE_SIZE:-512}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/app/docker-healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
