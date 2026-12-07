@@ -49,11 +49,13 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
             parsed_path = urlparse(self.path)
             path = parsed_path.path
             query_params = parsed_path.query
-            logger.info(f"New connection from {self.client_address[0]} on port {self.client_address[1]} for path {path}")
-            logger.debug(f"Request path: {path}, query params: {query_params}")
+
+            # Don't log healthcheck requests
+            if path != "/healthcheck":
+                logger.info(f"New connection from {self.client_address[0]} on port {self.client_address[1]} for path {path} and query {query_params}")
             
             # Route for RSS feeds
-            if path.startswith('/rss/'):
+            if path.startswith('/rss/'): # TODO: support reddit url => /r/ and /search
                 remaining = path[5:]  # Remove '/rss/' prefix
                 
                 # Split on first slash to handle /subreddit/action format
@@ -105,8 +107,11 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                         else:
                             # Remove expired entry
                             del self.__class__.subreddit_cache[cache_key]
+                            logger.debug(f"Removed expired cache entry for key: {cache_key}")
                 
                 if not rss_content:
+                    logger.debug(f"Cache miss for key: {cache_key}")
+                    # TODO: add rate-limiting here, rate-limit should only count in case of a cache miss
                     # Create new generator if not cached
                     generator = RedditRSSGenerator(
                         subreddit_name=subreddit_name,
@@ -127,6 +132,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                         while len(self.__class__.subreddit_cache) > self.__class__.max_cache_size:
                             oldest_key = next(iter(self.__class__.subreddit_cache))
                             del self.__class__.subreddit_cache[oldest_key]
+                            logger.debug(f"Removed excess cache entry for key: {oldest_key}")
 
                 # Send response
                 self.send_response(200)
@@ -142,7 +148,7 @@ class RedditRSSHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Cache-Control', 'no-cache')
                 self.end_headers()
                 self.wfile.write(b'{"status": "healthy"}')
-                logger.info("Health check: OK")
+                logger.debug("Health check: OK")
             else:
                 # 404 for other paths
                 self.send_error(404, "Not Found")
