@@ -95,6 +95,7 @@ class RedditRSSGenerator:
         
         # Create RSS 2.0 feed
         fg = feedgen.feed.FeedGenerator()
+        fg.load_extension("dc", rss=True)
         fg.title(f"Reddit RSS Feed - r/{self.subreddit_name}")
         fg.ttl(cache_duration)
         if query != "":
@@ -119,24 +120,25 @@ class RedditRSSGenerator:
             pub_date = created_date.strftime('%a, %d %b %Y %H:%M:%S GMT')
             
             author_name = post['author']
+            if not post['selftext']:
+                description = f"<p>Posted by <a href='https://www.reddit.com/user/{author_name}/'>u/{author_name}</a> on <a href='https://www.reddit.com/r/{self.subreddit_name}/'>r/{self.subreddit_name}</a></p>"
+            else:
+                description = post['selftext']
             
             # Create feed entry
             entry = fg.add_entry()
             entry.id(post['id'])
             entry.title(post['title'])
-            entry.author({'name': author_name})
             entry.pubDate(pub_date)
-            
-            if not post['selftext']:
-                entry.description(f"Posted by @{author_name} on r/{self.subreddit_name}")
-            else:
-                entry.description(post['selftext'])
+            entry.category({'term': f'r/{self.subreddit_name}'})
+            entry.link(href=post['permalink'], rel="alternate")
+            entry.dc.dc_creator(author_name)
             
             # Add link if it's not a self-post (external link)
             if not post['is_self'] and post['url']:
-                entry.link(href=post['url'], rel="alternate")
-            else:
-                entry.link(href=post['permalink'], rel="alternate")
+                description += f"\n<p><a href='{post['url']}'>[link]</a></p>"
+
+            entry.description(description)
         
         # Serialize to bytes
         rss_bytes = fg.rss_str(pretty=True)
@@ -159,6 +161,6 @@ class RedditRSSGenerator:
             'permalink': f"{self.__class__.REDDIT_HOSTNAME}{post.permalink}",
             'author': author_name,
             'created_utc': post.created_utc,
-            'selftext': post.selftext,
+            'selftext': post.selftext_html,
             'is_self': post.is_self
         }
