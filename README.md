@@ -80,7 +80,7 @@ To obtain your API credentials:
 docker compose up -d
 
 # Stop the container
-docker-compose down
+docker compose down
 ```
 
 ## Usage
